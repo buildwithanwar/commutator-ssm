@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "commutator-ssm"
+version = "0.1.0"
+description = "Decoupling Dissipative Context from Orthogonal State-Tracking in Linear RNNs via Commutator Gating (PyTorch + Triton)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Anwar"}]
+dependencies = [
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "torch>=2.4.0",
+    "triton>=3.0.0; sys_platform == 'linux'",
+    "datasets>=2.19.0",
+    "transformers>=4.42.0",
+    "tqdm>=4.66.0",
+]
+cloud = [
+    "modal>=0.64.0",
+]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

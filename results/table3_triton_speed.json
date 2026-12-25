@@ -1,0 +1,117 @@
+{
+  "has_triton": true,
+  "rows": [
+    {
+      "model": "Mamba2_Bulk",
+      "L": 1024,
+      "fwd_bwd_ms": 21.9,
+      "tok_per_sec": 373998.0,
+      "peak_hbm_mb": 681.7
+    },
+    {
+      "model": "DeltaProduct_nh4",
+      "L": 1024,
+      "fwd_bwd_ms": 51.16,
+      "tok_per_sec": 160140.0,
+      "peak_hbm_mb": 893.0
+    },
+    {
+      "model": "PD_SSM_NeurIPS25",
+      "L": 1024,
+      "fwd_bwd_ms": 25.14,
+      "tok_per_sec": 325866.0,
+      "peak_hbm_mb": 547.4
+    },
+    {
+      "model": "Commutator_Edge_Ours",
+      "L": 1024,
+      "fwd_bwd_ms": 76.63,
+      "tok_per_sec": 106909.0,
+      "peak_hbm_mb": 1035.3
+    },
+    {
+      "model": "Mamba2_Bulk",
+      "L": 2048,
+      "fwd_bwd_ms": 37.94,
+      "tok_per_sec": 215940.0,
+      "peak_hbm_mb": 681.3
+    },
+    {
+      "model": "DeltaProduct_nh4",
+      "L": 2048,
+      "fwd_bwd_ms": 61.24,
+      "tok_per_sec": 133777.0,
+      "peak_hbm_mb": 893.0
+    },
+    {
+      "model": "PD_SSM_NeurIPS25",
+      "L": 2048,
+      "fwd_bwd_ms": 30.88,
+      "tok_per_sec": 265301.0,
+      "peak_hbm_mb": 547.4
+    },
+    {
+      "model": "Commutator_Edge_Ours",
+      "L": 2048,
+      "fwd_bwd_ms": 83.99,
+      "tok_per_sec": 97535.0,
+      "peak_hbm_mb": 1027.9
+    },
+    {
+      "model": "Mamba2_Bulk",
+      "L": 4096,
+      "fwd_bwd_ms": 56.21,
+      "tok_per_sec": 145733.0,
+      "peak_hbm_mb": 682.8
+    },
+    {
+      "model": "DeltaProduct_nh4",
+      "L": 4096,
+      "fwd_bwd_ms": 105.71,
+      "tok_per_sec": 77492.0,
+      "peak_hbm_mb": 893.0
+    },
+    {
+      "model": "PD_SSM_NeurIPS25",
+      "L": 4096,
+      "fwd_bwd_ms": 51.03,
+      "tok_per_sec": 160527.0,
+      "peak_hbm_mb": 547.4
+    },
+    {
+      "model": "Commutator_Edge_Ours",
+      "L": 4096,
+      "fwd_bwd_ms": 110.77,
+      "tok_per_sec": 73955.0,
+      "peak_hbm_mb": 1029.4
+    },
+    {
+      "model": "Mamba2_Bulk",
+      "L": 8192,
+      "fwd_bwd_ms": 134.55,
+      "tok_per_sec": 60884.0,
+      "peak_hbm_mb": 683.6
+    },
+    {
+      "model": "DeltaProduct_nh4",
+      "L": 8192,
+      "fwd_bwd_ms": 185.29,
+      "tok_per_sec": 44211.0,
+      "peak_hbm_mb": 893.0
+    },
+    {
+      "model": "PD_SSM_NeurIPS25",
+      "L": 8192,
+      "fwd_bwd_ms": 91.19,
+      "tok_per_sec": 89832.0,
+      "peak_hbm_mb": 547.4
+    },
+    {
+      "model": "Commutator_Edge_Ours",
+      "L": 8192,
+      "fwd_bwd_ms": 159.3,
+      "tok_per_sec": 51426.0,
+      "peak_hbm_mb": 1030.6
+    }
+  ]
+}

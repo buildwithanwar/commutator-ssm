@@ -1,0 +1,63 @@
+{
+  "seed": 42,
+  "steps": 2500,
+  "batch_size": 16,
+  "tokens": 20480000,
+  "ablations": {
+    "full_commutator_edge_M4": {
+      "acc_L512": 100.0,
+      "wikitext_ppl": 203.64,
+      "acc_L1024": 100.0,
+      "acc_L2048": 99.91,
+      "acc_L4096": 96.51,
+      "acc_L8192": 75.76,
+      "params": 5580036,
+      "train_sec": 370.0,
+      "peak_vram_mb": 2451.5
+    },
+    "ablation_no_commutator_gate": {
+      "acc_L512": 19.08,
+      "wikitext_ppl": 202.47,
+      "acc_L1024": 21.21,
+      "acc_L2048": 20.93,
+      "acc_L4096": 19.06,
+      "acc_L8192": 20.91,
+      "params": 5580036,
+      "train_sec": 357.9,
+      "peak_vram_mb": 2370.7
+    },
+    "ablation_no_collinear_carrier": {
+      "acc_L512": 100.0,
+      "wikitext_ppl": 209.11,
+      "acc_L1024": 98.68,
+      "acc_L2048": 91.46,
+      "acc_L4096": 55.44,
+      "acc_L8192": 33.2,
+      "params": 5580036,
+      "train_sec": 371.6,
+      "peak_vram_mb": 2436.4
+    },
+    "ablation_parasitic_additive_edge": {
+      "acc_L512": 98.13,
+      "wikitext_ppl": 317.58,
+      "acc_L1024": 96.39,
+      "acc_L2048": 73.32,
+      "acc_L4096": 37.58,
+      "acc_L8192": 23.35,
+      "params": 5612932,
+      "train_sec": 388.3,
+      "peak_vram_mb": 2468.2
+    },
+    "ablation_single_slot_M1": {
+      "acc_L512": 100.0,
+      "wikitext_ppl": 206.09,
+      "acc_L1024": 100.0,
+      "acc_L2048": 99.46,
+      "acc_L4096": 90.74,
+      "acc_L8192": 68.84,
+      "params": 5410320,
+      "train_sec": 323.0,
+      "peak_vram_mb": 2267.1
+    }
+  }
+}

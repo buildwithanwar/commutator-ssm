@@ -1,0 +1,32 @@
+# Python & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.venv*/
+venv/
+
+# Model checkpoints & temporary scratch reports
+checkpoints/
+*.pt
+*.pth
+*.safetensors
+results/smoke_probe.json
+results/kill_test_report.json
+results/table1_multiseed_and_table4_ablations.json
+
+# LaTeX build scratch
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# OS metadata
+.DS_Store
+Thumbs.db

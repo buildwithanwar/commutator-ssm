@@ -1,0 +1,78 @@
+{
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 5070",
+  "cuda_capability": "12.0 (Blackwell)",
+  "torch_version": "2.11.0+cu128",
+  "triton_version": "3.6.0",
+  "amp_dtype": "torch.bfloat16",
+  "has_triton": true,
+  "used_real_wikitext": true,
+  "steps": 2500,
+  "state_weight": 3.0,
+  "gate_l1_weight": 0.0025,
+  "batch_size": 16,
+  "seq_len_train": 512,
+  "models": {
+    "mamba2_bulk_only": {
+      "acc_L512": 20.44,
+      "acc_L1024": 20.16,
+      "acc_L2048": 17.88,
+      "acc_L4096": 22.55,
+      "acc_L8192": 19.69,
+      "params": 5319952,
+      "train_sec": 204.0,
+      "peak_vram_mb": 2039.6
+    },
+    "gated_deltanet_nh1": {
+      "acc_L512": 100.0,
+      "acc_L1024": 99.38,
+      "acc_L2048": 92.0,
+      "acc_L4096": 58.66,
+      "acc_L8192": 23.9,
+      "params": 5324064,
+      "train_sec": 104.9,
+      "peak_vram_mb": 2003.5
+    },
+    "deltaproduct_nh4": {
+      "acc_L512": 99.66,
+      "acc_L1024": 98.77,
+      "acc_L2048": 94.25,
+      "acc_L4096": 61.07,
+      "acc_L8192": 24.71,
+      "params": 6909264,
+      "train_sec": 236.8,
+      "peak_vram_mb": 2361.7
+    },
+    "edge_ssm_no_commutator": {
+      "acc_L512": 23.34,
+      "acc_L1024": 20.16,
+      "acc_L2048": 20.04,
+      "acc_L4096": 21.07,
+      "acc_L8192": 20.5,
+      "params": 5583120,
+      "train_sec": 326.7,
+      "peak_vram_mb": 2423.6
+    },
+    "commutator_edge_ssm": {
+      "acc_L512": 100.0,
+      "acc_L1024": 100.0,
+      "acc_L2048": 99.91,
+      "acc_L4096": 98.79,
+      "acc_L8192": 75.56,
+      "params": 5583120,
+      "train_sec": 356.0,
+      "peak_vram_mb": 2591.7
+    }
+  },
+  "ood_8x_margin_over_deltaproduct_pp": 37.72,
+  "ood_16x_margin_over_deltaproduct_pp": 50.85,
+  "commutator_ablation_gain_L4096_pp": 77.72,
+  "heldout_wikitext2_val_ppl_2000step_run": {
+    "mamba2_bulk_only": 198.59,
+    "gated_deltanet_nh1": 192.24,
+    "deltaproduct_nh4": 200.38,
+    "commutator_edge_ssm": 224.32,
+    "edge_ssm_no_commutator": 279.35
+  },
+  "state_tracking_gate_verdict": "PASSED_8X_AND_16X_OOD_BY_37_TO_50_PP"
+}
