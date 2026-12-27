@@ -25,8 +25,10 @@ SEQ_LEN=2048
 GLOBAL_SEQS=128       # 128 * 2048 = 262,144 tokens/step (10k steps = 2.62B tokens; 20k = 5.24B tokens)
 MICRO_BATCH=0         # 0 = auto-select based on per-GPU VRAM
 LR="3e-4"
-EVAL_EVERY=1000
+EVAL_EVERY=500
+SAVE_EVERY=200
 MATCH_PARAMS=1        # Default ON: 353.71M (mlp_hidden=2688, 64-aligned) <= Mamba-2 355.52M at 1.22x wall-clock!
+FORCE_GRAD_CKPT=0
 RUN_LMEVAL=1
 RULER_SAMPLES=25
 AUTO_SHUTDOWN=0
@@ -41,6 +43,8 @@ while [[ $# -gt 0 ]]; do
     --micro-batch) MICRO_BATCH="$2"; shift 2 ;;
     --lr) LR="$2"; shift 2 ;;
     --eval-every) EVAL_EVERY="$2"; shift 2 ;;
+    --save-every) SAVE_EVERY="$2"; shift 2 ;;
+    --grad-checkpoint|--grad-checkpointing) FORCE_GRAD_CKPT=1; shift ;;
     --match-mamba2-params) MATCH_PARAMS=1; shift ;;
     --no-match-params) MATCH_PARAMS=0; shift ;;
     --ruler-samples) RULER_SAMPLES="$2"; shift 2 ;;
@@ -80,7 +84,7 @@ echo "=== [2/5] Running 7/7 Mathematical + Triton + Hybrid-Edge Verification Sui
 pytest -v
 
 CKPT_FLAG=()
-if [[ "${VRAM_MB}" -lt 45000 ]]; then
+if [[ "${VRAM_MB}" -lt 45000 || "${FORCE_GRAD_CKPT}" -eq 1 ]]; then
   CKPT_FLAG=(--grad-checkpoint)
   if [[ "${MICRO_BATCH}" -eq 0 ]]; then
     MICRO_BATCH=2
@@ -123,11 +127,14 @@ if [[ ! -f "${OUT_MAMBA}" ]]; then
     --steps "${STEPS}" \
     --lr "${LR}" \
     --eval-every "${EVAL_EVERY}" \
+    --save-every "${SAVE_EVERY}" \
     "${CKPT_FLAG[@]}" \
     --auto-resume \
     --out-json "${OUT_MAMBA}"
-else
-  echo "Skipping already-completed ${OUT_MAMBA}"
+fi
+# Once Mamba-2 finishes and exports its 777MB *_weights_bf16.pt, free the 4.26GB optimizer state on 60GB GCP disks!
+if [[ -f "${OUT_MAMBA}" && -f "checkpoints/${BASE_PRESET}_mamba2_weights_bf16.pt" ]]; then
+  rm -f "checkpoints/${BASE_PRESET}_mamba2_latest.pt"
 fi
 
 OUT_OURS="results/table2_v2_${BASE_PRESET}_${OURS_TAG}.json"
@@ -142,11 +149,13 @@ if [[ ! -f "${OUT_OURS}" ]]; then
     --steps "${STEPS}" \
     --lr "${LR}" \
     --eval-every "${EVAL_EVERY}" \
+    --save-every "${SAVE_EVERY}" \
     "${CKPT_FLAG[@]}" \
     --auto-resume \
     --out-json "${OUT_OURS}"
-else
-  echo "Skipping already-completed ${OUT_OURS}"
+fi
+if [[ -f "${OUT_OURS}" && -f "checkpoints/${BASE_PRESET}_${OURS_TAG}_weights_bf16.pt" ]]; then
+  rm -f "checkpoints/${BASE_PRESET}_${OURS_TAG}_latest.pt"
 fi
 
 echo "=== [4/5] Running Paired Head-to-Head RULER (L=2048..16384) & lm-eval Zero-Shot Suite ==="

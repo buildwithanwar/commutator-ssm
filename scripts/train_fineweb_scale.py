@@ -191,6 +191,8 @@ def main():
     )
     parser.add_argument(
         "--grad-checkpoint",
+        "--grad-checkpointing",
+        dest="grad_checkpoint",
         action="store_true",
         help="Enable per-layer activation checkpointing (fits medium_350m L=2048 on 24GB/40GB GPUs)",
     )
