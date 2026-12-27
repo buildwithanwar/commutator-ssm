@@ -17,6 +17,8 @@ PRESET="small_125m"
 STEPS=5000
 MICRO_BATCH=4
 SEQ_LEN=2048
+EDGE_STRIDE=1
+GRAD_CKPT=0
 AUTO_SHUTDOWN=0
 
 while [[ $# -gt 0 ]]; do
@@ -25,6 +27,8 @@ while [[ $# -gt 0 ]]; do
     --steps) STEPS="$2"; shift 2 ;;
     --micro-batch) MICRO_BATCH="$2"; shift 2 ;;
     --seq-len) SEQ_LEN="$2"; shift 2 ;;
+    --edge-stride) EDGE_STRIDE="$2"; shift 2 ;;
+    --grad-checkpoint) GRAD_CKPT=1; shift ;;
     --shutdown) AUTO_SHUTDOWN=1; shift ;;
     *) echo "Unknown arg: $1"; exit 1 ;;
   esac
@@ -58,9 +62,19 @@ else
   LAUNCHER=(python)
 fi
 
-echo "=== [3/4] Running Matched FineWeb-Edu Pretraining (${PRESET}, steps=${STEPS}, NGPUS=${NGPUS}, accum=${GRAD_ACCUM}) ==="
+echo "=== [3/4] Running Matched FineWeb-Edu Pretraining (${PRESET}, steps=${STEPS}, stride=${EDGE_STRIDE}, NGPUS=${NGPUS}, accum=${GRAD_ACCUM}) ==="
+CKPT_ARGS=()
+if [[ "${GRAD_CKPT}" -eq 1 ]]; then
+  CKPT_ARGS=(--grad-checkpoint)
+fi
 for ARCH in mamba2 ours; do
-  OUT_JSON="results/table2_${PRESET}_${ARCH}.json"
+  if [[ "${ARCH}" == "ours" && "${EDGE_STRIDE}" -gt 1 ]]; then
+    OUT_JSON="results/table2_${PRESET}_ours_s${EDGE_STRIDE}.json"
+    STRIDE_ARGS=(--edge-stride "${EDGE_STRIDE}")
+  else
+    OUT_JSON="results/table2_${PRESET}_${ARCH}.json"
+    STRIDE_ARGS=()
+  fi
   if [[ -f "${OUT_JSON}" ]]; then
     echo "Skipping already-completed ${OUT_JSON}"
     continue
@@ -68,6 +82,8 @@ for ARCH in mamba2 ours; do
   "${LAUNCHER[@]}" scripts/train_fineweb_scale.py \
     --preset "${PRESET}" \
     --arch "${ARCH}" \
+    "${STRIDE_ARGS[@]}" \
+    "${CKPT_ARGS[@]}" \
     --seq-len "${SEQ_LEN}" \
     --micro-batch "${MICRO_BATCH}" \
     --grad-accum "${GRAD_ACCUM}" \

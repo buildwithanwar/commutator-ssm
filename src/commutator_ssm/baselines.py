@@ -388,6 +388,7 @@ def build_mamba2_baseline(cfg: ModelConfig) -> HybridCommutatorLM:
         n_edge_slots=0,
         chunk_size=cfg.chunk_size,
         use_edge_branch=False,
+        grad_checkpointing=cfg.grad_checkpointing,
     )
     return HybridCommutatorLM(b_cfg)
 

@@ -264,3 +264,100 @@ def test_gpu_triton_scan_cotangent_backward_and_chunked_deltaproduct():
     (loss_t + 0.05 * lm_t.last_gate_activity).backward()
     assert lm_t.layers[0].edge.write_proj.bias.grad is not None and torch.isfinite(lm_t.layers[0].edge.write_proj.bias.grad).all()
 
+
+def test_hybrid_edge_layer_stride_param_matching_and_grad_checkpointing():
+    """
+    Verifies v2 Hybrid-Edge placement (`edge_layer_stride` & `edge_layers`), exact `per_edge_layer_param_count()`,
+    `match_mamba2_params()`, and autograd equivalence under `grad_checkpointing=True`.
+    """
+    try:
+        import torch
+    except ImportError:
+        return
+
+    from commutator_ssm.pytorch_module import ModelConfig, HybridCommutatorLM
+    from commutator_ssm.baselines import build_mamba2_baseline
+
+    # 1. Verify 24-layer medium_350m layer placement & parameter counts
+    cfg_350_full = ModelConfig.preset("medium_350m", vocab_size=50304, edge_layer_stride=1)
+    cfg_350_s3 = ModelConfig.preset("medium_350m_hybrid3", vocab_size=50304)
+    cfg_350_s4 = ModelConfig.preset("medium_350m_hybrid4", vocab_size=50304)
+
+    assert len(cfg_350_full.resolved_edge_layers()) == 24
+    assert cfg_350_s3.resolved_edge_layers() == (2, 5, 8, 11, 14, 17, 20, 23)
+    assert cfg_350_s4.resolved_edge_layers() == (3, 7, 11, 15, 19, 23)
+
+    # 2. Verify HybridCommutatorLM construction, edge-layer count, per-layer param formula, and Mamba-2 param parity
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    cfg_12_full = ModelConfig(vocab_size=512, d_model=64, n_layers=12, n_heads=4, n_edge_slots=4, edge_layer_stride=1)
+    cfg_12_s2 = ModelConfig(vocab_size=512, d_model=64, n_layers=12, n_heads=4, n_edge_slots=4, edge_layer_stride=2)
+    cfg_12_s3 = ModelConfig(vocab_size=512, d_model=64, n_layers=12, n_heads=4, n_edge_slots=4, edge_layer_stride=3)
+    cfg_12_s4 = ModelConfig(vocab_size=512, d_model=64, n_layers=12, n_heads=4, n_edge_slots=4, edge_layer_stride=4)
+
+    m_mamba = build_mamba2_baseline(cfg_12_full)
+    m_full = HybridCommutatorLM(cfg_12_full)
+    m_s2 = HybridCommutatorLM(cfg_12_s2)
+    m_s3 = HybridCommutatorLM(cfg_12_s3)
+    m_s4 = HybridCommutatorLM(cfg_12_s4)
+
+    assert m_mamba.num_edge_layers() == 0
+    assert m_full.num_edge_layers() == 12
+    assert m_s2.num_edge_layers() == 6
+    assert m_s3.num_edge_layers() == 4
+    assert m_s4.num_edge_layers() == 3
+
+    per_edge = cfg_12_full.per_edge_layer_param_count()
+    assert m_full.num_parameters() - m_mamba.num_parameters() == 12 * per_edge
+    assert m_s4.num_parameters() - m_mamba.num_parameters() == 3 * per_edge
+
+    # Explicit edge_layers override + strict Mamba-2 parameter matching
+    cfg_matched = ModelConfig(
+        vocab_size=512, d_model=128, n_layers=8, n_heads=4, n_edge_slots=4, edge_layers=(3, 7)
+    ).match_mamba2_params(align=16)
+    m_matched = HybridCommutatorLM(cfg_matched)
+    m_base128 = build_mamba2_baseline(cfg_matched)
+    assert m_matched.num_edge_layers() == 2
+    assert m_matched.num_parameters() <= m_base128.num_parameters()
+
+    # 3. Verify forward + backward + grad_checkpointing exact autograd equivalence on Hybrid-Edge (stride=3)
+    torch.manual_seed(101)
+    cfg_nockpt = ModelConfig(
+        vocab_size=256, d_model=64, n_layers=6, n_heads=4, n_edge_slots=4,
+        chunk_size=32, edge_layer_stride=3, grad_checkpointing=False,
+    )
+    m1 = HybridCommutatorLM(cfg_nockpt).to(device)
+    cfg_ckpt = ModelConfig(**{**cfg_nockpt.__dict__, "grad_checkpointing": True})
+    m2 = HybridCommutatorLM(cfg_ckpt).to(device)
+    m2.load_state_dict(m1.state_dict())
+
+    assert [i for i, lyr in enumerate(m1.layers) if lyr.edge is not None] == [2, 5]
+    ids = torch.randint(0, 256, (2, 65), device=device)
+    logits1, loss1 = m1(ids, targets=ids)
+    logits2, loss2 = m2(ids, targets=ids)
+    assert torch.allclose(logits1, logits2, atol=1e-5)
+    assert torch.allclose(m1.last_gate_activity, m2.last_gate_activity, atol=1e-6)
+
+    (loss1 + 0.08 * m1.last_gate_activity).backward()
+    (loss2 + 0.08 * m2.last_gate_activity).backward()
+    g1 = m1.layers[2].edge.write_proj.weight.grad
+    g2 = m2.layers[2].edge.write_proj.weight.grad
+    assert g1 is not None and g2 is not None and torch.allclose(g1, g2, atol=1e-5)
+
+    # 4. Verify 64-aligned strict Mamba-2 parameter matching on medium_350m Hybrid-Edge (stride=4)
+    cfg_350_mamba = ModelConfig.preset("medium_350m", vocab_size=50304)
+    cfg_350_mamba.use_edge_branch = False
+    cfg_350_s4_match = ModelConfig.preset("medium_350m_hybrid4", vocab_size=50304).match_mamba2_params(align=64)
+    assert cfg_350_s4_match.mlp_hidden_dim % 64 == 0
+    assert cfg_350_s4_match.mlp_hidden_dim == 2688
+
+    # 5. Verify memory-saving `logits_to_keep` matches full-sequence logits tail exactly
+    m1.eval()
+    with torch.no_grad():
+        full_lg, _ = m1(ids)
+        tail_lg, _ = m1(ids, logits_to_keep=5)
+    assert tail_lg.shape == (2, 5, 256)
+    assert torch.allclose(full_lg[:, -5:, :], tail_lg, atol=1e-5)
+
+
+
+

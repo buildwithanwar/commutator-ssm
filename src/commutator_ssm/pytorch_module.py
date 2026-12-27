@@ -15,6 +15,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint as torch_checkpoint
 
 from .triton_scan import chunked_so8_scan
 
@@ -32,25 +33,133 @@ class ModelConfig:
     d_model: int = 256
     n_layers: int = 4
     n_heads: int = 4
-    n_edge_slots: int = 4     # M = 4 SO(8) registers per layer (only 4 * 64 = 256 floats state!)
+    n_edge_slots: int = 4     # M = 4 SO(8) registers per edge layer (only 4 * 64 = 256 floats state!)
     chunk_size: int = 64
     phrase_ema_decay: float = 0.70
     vmf_kappa: float = 4.0
     use_edge_branch: bool = True
+    edge_layer_stride: int = 1                  # 1 = Full-Edge; S > 1 = Hybrid-Edge every S-th layer ((i + 1) % S == 0)
+    edge_layers: tuple[int, ...] | None = None  # Optional explicit 0-indexed layer tuple overriding edge_layer_stride
+    mlp_hidden_dim: int | None = None           # Optional SwiGLU hidden size override (e.g. strict Mamba-2 param parity)
+    grad_checkpointing: bool = False            # Optional activation checkpointing for 24GB/40GB 350M runs
     use_commutator_gate: bool = True
     use_collinear_carrier: bool = True
     inject_additive_into_edge: bool = False
     use_triton: bool = True
 
+    def default_mlp_hidden_dim(self) -> int:
+        hidden = int(8 * self.d_model / 3)
+        return ((hidden + 63) // 64) * 64
+
+    def resolved_edge_layers(self) -> tuple[int, ...]:
+        """Return sorted 0-indexed layer indices carrying an SO(8) CommutatorEdgeBranch."""
+        if self.edge_layer_stride < 1:
+            raise ValueError(
+                f"edge_layer_stride must be >= 1 (got {self.edge_layer_stride}); "
+                "set use_edge_branch=False for 0 edge layers."
+            )
+        if not self.use_edge_branch or self.n_edge_slots <= 0 or self.n_layers <= 0:
+            return ()
+        if self.edge_layers is not None:
+            cleaned = []
+            for idx in self.edge_layers:
+                i = int(idx)
+                if i < 0 or i >= self.n_layers:
+                    raise ValueError(f"edge_layers index {i} out of range for n_layers={self.n_layers}")
+                cleaned.append(i)
+            return tuple(sorted(set(cleaned)))
+        if self.edge_layer_stride == 1:
+            return tuple(range(self.n_layers))
+        # End-aligned hybrid placement (1-indexed S, 2S, ... -> 0-indexed (i + 1) % S == 0):
+        # ensures S - 1 dissipative bulk layers contextualize tokens before the first SO(8) edge layer
+        # and places the final SO(8) edge layer directly beneath the LM readout head when S | n_layers.
+        selected = tuple(i for i in range(self.n_layers) if (i + 1) % self.edge_layer_stride == 0)
+        if not selected:
+            selected = (self.n_layers - 1,)
+        return selected
+
+    def has_edge_at_layer(self, layer_idx: int) -> bool:
+        return layer_idx in self.resolved_edge_layers()
+
+    def per_edge_layer_param_count(self) -> int:
+        """Exact parameter count of a single CommutatorEdgeBranch with current settings."""
+        M, D = self.n_edge_slots, self.d_model
+        if M <= 0:
+            return 0
+        count = (
+            D * 32          # router_q
+            + M * 32        # slot_prototypes
+            + M * 28        # collinear_carrier
+            + (D * M + M)   # carrier_proj
+            + D * (M * 28)  # so8_params
+            + (D * M + M)   # write_proj
+            + (D * M + M)   # gamma_proj
+            + (D + 1)       # read_gate_proj + read_raw_bias
+            + D * (M * 8)   # read_q
+            + (M * 16) * D  # out_proj
+        )
+        if self.inject_additive_into_edge:
+            count += D * (M * 8) + (M * 8)
+        return count
+
+    def match_mamba2_params(self, align: int = 64) -> "ModelConfig":
+        """
+        Adjust `mlp_hidden_dim` (64-aligned by default for 128-byte cuBLAS BF16 Tensor-Core tiles)
+        so total parameters of HybridCommutatorLM(self) are strictly <= the matched Mamba-2 baseline.
+        """
+        n_edge = len(self.resolved_edge_layers())
+        if n_edge == 0 or self.n_layers == 0:
+            return self
+        edge_overhead = n_edge * self.per_edge_layer_param_count()
+        per_hidden_unit = self.n_layers * 3 * self.d_model
+        delta_h = int(math.ceil(edge_overhead / float(per_hidden_unit * align))) * align
+        base_h = self.default_mlp_hidden_dim()
+        if base_h - delta_h < align:
+            raise ValueError(f"Cannot reduce mlp_hidden_dim={base_h} by {delta_h} while keeping >= {align}.")
+        self.mlp_hidden_dim = base_h - delta_h
+        return self
+
     @staticmethod
-    def preset(name: str, vocab_size: int = 32000) -> "ModelConfig":
+    def preset(
+        name: str,
+        vocab_size: int = 32000,
+        edge_layer_stride: int = 1,
+        edge_layers: tuple[int, ...] | None = None,
+    ) -> "ModelConfig":
         if name == "killtest_8m":
-            return ModelConfig(vocab_size=vocab_size, d_model=256, n_layers=4, n_heads=4, n_edge_slots=4)
+            return ModelConfig(
+                vocab_size=vocab_size, d_model=256, n_layers=4, n_heads=4, n_edge_slots=4,
+                edge_layer_stride=edge_layer_stride, edge_layers=edge_layers,
+            )
+        if name == "ablation_12l_16m":
+            return ModelConfig(
+                vocab_size=vocab_size, d_model=256, n_layers=12, n_heads=4, n_edge_slots=4,
+                edge_layer_stride=edge_layer_stride, edge_layers=edge_layers,
+            )
         if name == "small_125m":
-            return ModelConfig(vocab_size=vocab_size, d_model=768, n_layers=12, n_heads=12, n_edge_slots=8)
+            return ModelConfig(
+                vocab_size=vocab_size, d_model=768, n_layers=12, n_heads=12, n_edge_slots=8,
+                edge_layer_stride=edge_layer_stride, edge_layers=edge_layers,
+            )
         if name == "medium_350m":
-            return ModelConfig(vocab_size=vocab_size, d_model=1024, n_layers=24, n_heads=16, n_edge_slots=8)
-        raise ValueError(f"Unknown preset {name!r}; choose 'killtest_8m', 'small_125m', or 'medium_350m'.")
+            return ModelConfig(
+                vocab_size=vocab_size, d_model=1024, n_layers=24, n_heads=16, n_edge_slots=8,
+                edge_layer_stride=edge_layer_stride, edge_layers=edge_layers,
+            )
+        if name == "medium_350m_hybrid3":
+            return ModelConfig(
+                vocab_size=vocab_size, d_model=1024, n_layers=24, n_heads=16, n_edge_slots=8,
+                edge_layer_stride=3, edge_layers=edge_layers,
+            )
+        if name == "medium_350m_hybrid4":
+            return ModelConfig(
+                vocab_size=vocab_size, d_model=1024, n_layers=24, n_heads=16, n_edge_slots=8,
+                edge_layer_stride=4, edge_layers=edge_layers,
+            )
+        raise ValueError(
+            f"Unknown preset {name!r}; choose 'killtest_8m', 'ablation_12l_16m', "
+            "'small_125m', 'medium_350m', 'medium_350m_hybrid3', or 'medium_350m_hybrid4'."
+        )
 
 
 class RMSNorm(nn.Module):
@@ -362,10 +471,14 @@ class CommutatorEdgeBranch(nn.Module):
 
 
 class SwiGLUMLP(nn.Module):
-    def __init__(self, d_model: int):
+    def __init__(self, d_model: int, hidden_dim: int | None = None):
         super().__init__()
-        hidden = int(8 * d_model / 3)
-        hidden = ((hidden + 63) // 64) * 64
+        if hidden_dim is None:
+            hidden = int(8 * d_model / 3)
+            hidden = ((hidden + 63) // 64) * 64
+        else:
+            hidden = int(hidden_dim)
+        self.hidden_dim = hidden
         self.w_gate_up = nn.Linear(d_model, 2 * hidden, bias=False)
         self.w_down = nn.Linear(hidden, d_model, bias=False)
 
@@ -375,11 +488,13 @@ class SwiGLUMLP(nn.Module):
 
 
 class CommutatorEdgeSSMBlock(nn.Module):
-    """Single Transformer-replacement layer combining Dissipative Bulk + Zero-Decay SO(8) Edge + SwiGLU."""
+    """Single Transformer-replacement layer combining Dissipative Bulk + optional Zero-Decay SO(8) Edge + SwiGLU."""
 
-    def __init__(self, cfg: ModelConfig):
+    def __init__(self, cfg: ModelConfig, layer_idx: int = 0, has_edge: bool | None = None):
         super().__init__()
         self.cfg = cfg
+        self.layer_idx = layer_idx
+        use_edge_here = cfg.has_edge_at_layer(layer_idx) if has_edge is None else bool(has_edge)
         self.norm1 = RMSNorm(cfg.d_model)
         self.bulk = DissipativeBulkBranch(cfg.d_model, cfg.n_heads)
         self.edge = (
@@ -393,48 +508,87 @@ class CommutatorEdgeSSMBlock(nn.Module):
                 inject_additive_into_edge=cfg.inject_additive_into_edge,
                 use_triton=cfg.use_triton,
             )
-            if cfg.use_edge_branch
+            if use_edge_here
             else None
         )
         self.norm2 = RMSNorm(cfg.d_model)
-        self.mlp = SwiGLUMLP(cfg.d_model)
+        self.mlp = SwiGLUMLP(cfg.d_model, hidden_dim=cfg.mlp_hidden_dim)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward_with_gate(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Autograd-checkpoint-safe forward returning both residual output and scalar gate activity."""
         h = self.norm1(x)
         y = self.bulk(h, chunk_size=self.cfg.chunk_size)
-        self.last_gate_act = None
         if self.edge is not None:
-            y_edge, self.last_gate_act = self.edge(h, chunk_size=self.cfg.chunk_size)
+            y_edge, gate_act = self.edge(h, chunk_size=self.cfg.chunk_size)
+            self.last_gate_act = gate_act
             y = y + y_edge
+        else:
+            gate_act = torch.zeros((), device=x.device, dtype=torch.float32)
+            self.last_gate_act = None
         x = x + y
         x = x + self.mlp(self.norm2(x))
-        return x
+        return x, gate_act
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x_out, _ = self.forward_with_gate(x)
+        return x_out
 
 
 class HybridCommutatorLM(nn.Module):
-    """Full causal Language & State-Tracking Model (weight-tied embedding/LM head)."""
+    """Full causal Language & State-Tracking Model (weight-tied embedding/LM head) with Hybrid-Edge support."""
 
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         self.cfg = cfg
+        self.edge_layer_indices = cfg.resolved_edge_layers()
+        edge_set = set(self.edge_layer_indices)
         self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.d_model)
         nn.init.normal_(self.tok_emb.weight, mean=0.0, std=0.02)
-        self.layers = nn.ModuleList([CommutatorEdgeSSMBlock(cfg) for _ in range(cfg.n_layers)])
+        self.layers = nn.ModuleList([
+            CommutatorEdgeSSMBlock(cfg, layer_idx=i, has_edge=(i in edge_set))
+            for i in range(cfg.n_layers)
+        ])
         self.final_norm = RMSNorm(cfg.d_model)
         self.lm_head = nn.Linear(cfg.d_model, cfg.vocab_size, bias=False)
         self.lm_head.weight = self.tok_emb.weight  # Weight tying
+        self.last_gate_activity = None
+        self.last_edge_gate_mean = None
 
     def num_parameters(self) -> int:
         return sum(p.numel() for p in self.parameters())
 
-    def forward(self, input_ids: torch.Tensor, targets: torch.Tensor | None = None):
+    def num_edge_layers(self) -> int:
+        return sum(1 for layer in self.layers if layer.edge is not None)
+
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        targets: torch.Tensor | None = None,
+        logits_to_keep: int | None = None,
+    ):
         x = self.tok_emb(input_ids)
         gate_acts = []
+        use_ckpt = bool(self.cfg.grad_checkpointing and self.training and torch.is_grad_enabled())
         for layer in self.layers:
-            x = layer(x)
-            if layer.last_gate_act is not None:
-                gate_acts.append(layer.last_gate_act)
-        self.last_gate_activity = torch.stack(gate_acts).mean() if gate_acts else None
+            if use_ckpt:
+                x, g_act = torch_checkpoint(layer.forward_with_gate, x, use_reentrant=False)
+                if layer.edge is not None:
+                    gate_acts.append(g_act)
+            else:
+                x = layer(x)
+                if layer.last_gate_act is not None:
+                    gate_acts.append(layer.last_gate_act)
+        if gate_acts:
+            stacked = torch.stack(gate_acts)
+            # Normalize L1 regularizer by total n_layers so per-layer gate penalty is invariant to edge_layer_stride
+            # (and mathematically identical to stacked.mean() when edge_layer_stride == 1).
+            self.last_gate_activity = stacked.sum() / float(max(1, self.cfg.n_layers))
+            self.last_edge_gate_mean = stacked.mean().detach()
+        else:
+            self.last_gate_activity = None
+            self.last_edge_gate_mean = None
+        if logits_to_keep is not None and targets is None:
+            x = x[:, -int(logits_to_keep) :, :]
         logits = self.lm_head(self.final_norm(x))
         loss = None
         if targets is not None:
