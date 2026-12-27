@@ -1,0 +1,26 @@
+[
+  {
+    "preset": "small_125m",
+    "arch": "mamba2",
+    "params": 123698064,
+    "steps": 1500,
+    "seq_len": 2048,
+    "total_tokens": 196608000,
+    "heldout_fineweb_val_ppl": 82.33,
+    "final_train_ppl": 87.16,
+    "peak_vram_mb": 14712.0,
+    "wall_sec": 20065.8
+  },
+  {
+    "preset": "small_125m",
+    "arch": "ours",
+    "params": 128063292,
+    "steps": 1500,
+    "seq_len": 2048,
+    "total_tokens": 196608000,
+    "heldout_fineweb_val_ppl": 80.53,
+    "final_train_ppl": 85.62,
+    "peak_vram_mb": 17682.3,
+    "wall_sec": 41105.9
+  }
+]

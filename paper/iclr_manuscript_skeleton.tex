@@ -21,7 +21,7 @@
 \maketitle
 
 \begin{abstract}
-Modern sub-quadratic sequence models face a sharp structural catch-22 when discrete $\mathsf{NC}^1$ state transitions ($A_5 / S_5$ permutations) are interleaved with open-vocabulary natural language. Diagonal state-space models (Mamba-2) achieve high throughput via dissipative decay ($\alpha_t < 1$) but are restricted to circuit class $\mathsf{TC}^0$. Conversely, recent non-commutative extensions fail along two distinct axes under $90\%$ natural-language distractors: (i) \emph{shared-state affine recurrences}---including Householder products (\emph{DeltaProduct}), gated delta rules (\emph{Gated DeltaNet}), and sparse column-one-hot products (\emph{PD-SSM})---suffer both parasitic additive-pathway drift (Howe, 2026) and severe seed-to-seed commutator-saddle variance; while (ii) \emph{direct first-order Lie-exponential $SO(N)$ scans} (\emph{Holonomic Networks}, Sung, 2026; \emph{Lie-SSMs}, Jia, 2026) collapse to chance ($20.1\% \pm 1.1\%$) even under sparse gating because depth-1 increments cannot reject ordered false-alarm prefixes or escape Schur--Haar diffusion. We resolve both failure modes via \textbf{Commutator-Gated Edge-SSMs}, pairing an additive dissipative Mamba-2 bulk branch with additive-free ($b_t \equiv 0$) zero-decay $SO(8)$ registers driven by a \emph{pure-curvature two-token Lie commutator} $\Omega_t \propto -[A_t, \widetilde{S}_{t-1}]$ ($\beta_t \equiv 0$, dropping the depth-1 linear increment retained by Log-NCDE / SLiCEs), initialized along a \textbf{rank-1 collinear carrier} $A_t = w_t\operatorname{clip}_{F}(c_t X_0 + \Delta A_t)$, and isolated from language modeling via \textbf{spectral/norm-margin deadzone write and readout gates}. Across 3 seeds on held-out \texttt{Salesforce/WikiText-2} validation ($242{,}643$ unseen tokens) interleaved with $S_5$ swaps and adversarial false alarms ($L_{\text{train}}=512$, native \texttt{BF16}), our model ($5.58\text{M}$ params) achieves $\mathbf{100.00\% \pm 0.00\%}$ ($1\times$), $\mathbf{99.94\% \pm 0.08\%}$ ($2\times$), $\mathbf{99.61\% \pm 0.42\%}$ ($4\times$), $\mathbf{91.28\% \pm 7.31\%}$ ($8\times$ OOD, reaching $96.51\%$), and $\mathbf{72.39\% \pm 13.65\%}$ ($16\times$ OOD at $L=8192$, reaching $87.17\%$) with $\mathbf{208.6 \pm 5.8}$ held-out validation perplexity (within $2.9\%$ of Mamba-2's $202.7 \pm 2.5$), while running $\mathbf{16.3\%}$ faster than DeltaProduct at $L=8192$ ($51.4\text{k}$ vs.\ $44.2\text{k tok/s}$) with flat $1{,}031\text{ MB}$ peak HBM.
+Modern sub-quadratic sequence models face a sharp structural catch-22 when discrete $\mathsf{NC}^1$ state transitions ($A_5 / S_5$ permutations) are interleaved with open-vocabulary natural language. Diagonal state-space models (Mamba-2) achieve high throughput via dissipative decay ($\alpha_t < 1$) but are restricted to circuit class $\mathsf{TC}^0$. Conversely, recent non-commutative extensions fail along two distinct axes under $90\%$ natural-language distractors: (i) \emph{shared-state affine recurrences}---including Householder products (\emph{DeltaProduct}), gated delta rules (\emph{Gated DeltaNet}), and sparse column-one-hot products (\emph{PD-SSM})---suffer both parasitic additive-pathway drift (Howe, 2026) and severe seed-to-seed commutator-saddle variance; while (ii) \emph{direct first-order Lie-exponential $SO(N)$ scans} (\emph{Holonomic Networks}, Sung, 2026; \emph{Lie-SSMs}, Jia, 2026) collapse to chance ($20.1\% \pm 1.1\%$) even under sparse gating because depth-1 increments cannot reject ordered false-alarm prefixes or escape Schur--Haar diffusion. We resolve both failure modes via \textbf{Commutator-Gated Edge-SSMs}, pairing an additive dissipative Mamba-2 bulk branch with additive-free ($b_t \equiv 0$) zero-decay $SO(8)$ registers driven by a \emph{pure-curvature two-token Lie commutator} $\Omega_t \propto -[A_t, \widetilde{S}_{t-1}]$ ($\beta_t \equiv 0$, dropping the depth-1 linear increment retained by Log-NCDE / SLiCEs), initialized along a \textbf{rank-1 collinear carrier} $A_t = w_t\operatorname{clip}_{F}(c_t X_0 + \Delta A_t)$, and isolated from language modeling via \textbf{spectral/norm-margin deadzone write and readout gates}. Across 3 seeds on held-out \texttt{Salesforce/WikiText-2} validation ($242{,}643$ unseen tokens) interleaved with $S_5$ swaps and adversarial false alarms ($L_{\text{train}}=512$, native \texttt{BF16}), our model ($5.58\text{M}$ params) achieves $\mathbf{100.00\% \pm 0.00\%}$ ($1\times$), $\mathbf{99.94\% \pm 0.08\%}$ ($2\times$), $\mathbf{99.61\% \pm 0.42\%}$ ($4\times$), $\mathbf{91.28\% \pm 7.31\%}$ ($8\times$ OOD, reaching $96.51\%$), and $\mathbf{72.39\% \pm 13.65\%}$ ($16\times$ OOD at $L=8192$, reaching $87.17\%$) with $\mathbf{208.6 \pm 5.8}$ held-out validation perplexity (within $2.9\%$ of Mamba-2's $202.7 \pm 2.5$). Scaling to $125\text{M}$-class language modeling on streamed \texttt{FineWeb-Edu} ($L=2048$, $196.6\text{M}$ tokens, native \texttt{BF16}), \textbf{Commutator-Edge-SSM} ($128.1\text{M}$ params, $+3.5\%$) outperforms matched \textbf{Mamba-2} ($123.7\text{M}$) by $\mathbf{-1.80}$ held-out validation perplexity ($\mathbf{80.53}$ vs.\ $82.33$), while running $\mathbf{16.3\%}$ faster than DeltaProduct at $L=8192$ ($51.4\text{k}$ vs.\ $44.2\text{k tok/s}$) with flat $1{,}031\text{ MB}$ peak HBM.
 \end{abstract}
 
 \section{Introduction \& Positioning Against 2024--2026 Prior Art}
@@ -46,7 +46,7 @@ Modern sub-quadratic sequence models face a sharp structural catch-22 when discr
 
 \emph{Theoretical Attribution:} Our bulk-vs.-edge state split draws conceptual inspiration from asymptotic gauge memory (Strominger, 2017), translated strictly into hardware-aligned linear-RNN primitives.
 
-\section{Live Multi-Seed Empirical Results on NVIDIA RTX 5070 (\texttt{BF16} + Triton 3.6)}
+\section{Live Multi-Seed \& $125\text{M}$-Scale Empirical Results (\texttt{BF16} + Triton 3.6)}
 
 \begin{table}[h!]
 \centering
@@ -64,6 +64,22 @@ DeltaProduct$^\dagger$ ($n_h=4$, NeurIPS'25) & $6.91\text{M}$ & $29.8 \pm 1.2$ &
 PD-SSM (IBM, NeurIPS'25) & $5.48\text{M}$ & $18.6 \pm 0.0$ & $20.5 \pm 0.0$ & $19.6 \pm 0.0$ & $23.6 \pm 0.0$ & $19.8 \pm 0.0$ & $275.1 \pm 7.4$ \\
 Direct Lie-$SO(8)$ + Same Gates (Sung/Jia'26) & $5.58\text{M}$ & $20.1 \pm 1.1$ & $19.4 \pm 1.3$ & $20.3 \pm 0.6$ & $20.0 \pm 1.3$ & $20.2 \pm 0.5$ & $205.4 \pm 3.0$ \\
 \textbf{Commutator-Edge-SSM (Ours)} & $\mathbf{5.58\text{M}}$ & $\mathbf{100.0 \pm 0.0}$ & $\mathbf{99.9 \pm 0.1}$ & $\mathbf{99.6 \pm 0.4}$ & $\mathbf{91.3 \pm 7.3}$ & $\mathbf{72.4 \pm 13.7}$ & $208.6 \pm 5.8$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[h!]
+\centering
+\caption{Real-world $125\text{M}$-scale language modeling on streamed \texttt{HuggingFaceFW/fineweb-edu} (\texttt{sample-10BT}, $1{,}500$ steps $= 196.6\text{M}$ tokens, $L=2048$, $12\text{L}, d=768$, padded GPT-2 vocab $50{,}304$, native \texttt{BF16}; first $2{,}500$ documents strictly held out for validation, \texttt{results/table2\_small\_125m\_summary.json}).}
+\label{tab:fineweb}
+\vspace{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Architecture ($12\text{L}, d=768$, $L=2048$)} & \textbf{Params} & \textbf{Tokens} & \textbf{Held-Out Val PPL} & \textbf{Final Train PPL} & \textbf{Peak VRAM} & \textbf{Wall Time} \\
+\midrule
+Mamba-2 Bulk Only (ICML'24) & $123.70\text{M}$ & $196.6\text{M}$ & $82.33$ & $87.16$ & $14.71\text{ GB}$ & $5.57\text{ h}$ \\
+\textbf{Commutator-Edge-SSM (Ours, $M=8$)} & $128.06\text{M}$ ($+3.5\%$) & $196.6\text{M}$ & $\mathbf{80.53}$ ($\mathbf{-1.80}$) & $\mathbf{85.62}$ ($\mathbf{-1.54}$) & $17.68\text{ GB}$ & $11.42\text{ h}$ \\
 \bottomrule
 \end{tabular}}
 \end{table}

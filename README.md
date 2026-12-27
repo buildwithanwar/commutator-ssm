@@ -52,14 +52,19 @@ python scripts/benchmark_triton_speed.py
 - **`PD-SSM (5.48M, IBM, NeurIPS'25)`:** `18.57% ± 0.00%` ($1\times$) $\to$ `23.62% ± 0.00%` ($8\times$) $\to$ `19.82% ± 0.00%` ($16\times$) | `Val PPL: 275.06 ± 7.42`
 - **`Direct Lie-SO(8) w/o Commutator + Identical Deadzone Gate (5.58M, Sung/Jia'26)`:** `20.05% ± 1.08%` ($1\times$) $\to$ `20.04% ± 1.30%` ($8\times$) $\to$ `20.21% ± 0.51%` ($16\times$) | `Val PPL: 205.38 ± 3.01` (`0/3` seeds escape even with identical sparse deadzone write/read gating!)
 
-### B. Table 4 — Surgical 5-Row Component Ablation (`20.5M` Tokens, `seed=42`, `results/table4_ablations_20m_seed42.json`)
+### B. Table 2 — `125M` Real `FineWeb-Edu` Language Modeling Scale Validation (`results/table2_small_125m_summary.json`)
+Trained head-to-head in native `BF16` on streamed `HuggingFaceFW/fineweb-edu` (`sample-10BT`, `1,500` steps = `196.6M` tokens, `L = 2,048`, `12L, d = 768`, `vocab = 50,304`, first `2,500` docs strictly held out for validation):
+- **`Commutator-Edge-SSM (Ours, 128.06M, +3.53% params)`:** **`80.53` Held-Out `FineWeb-Edu` Val PPL (`-1.80` PPL / `-2.19%` better than `Mamba-2`!)** | `85.62` Train PPL | `17.68 GB` Peak VRAM | `11.42 h` (`41,105.9 s`)
+- **`Mamba-2 (Bulk Only, 123.70M)`:** `82.33` Held-Out `FineWeb-Edu` Val PPL | `87.16` Train PPL | `14.71 GB` Peak VRAM | `5.57 h` (`20,065.8 s`)
+
+### C. Table 4 — Surgical 5-Row Component Ablation (`20.5M` Tokens, `seed=42`, `results/table4_ablations_20m_seed42.json`)
 - **Full `Commutator-Edge-SSM (M=4)`:** `100.00%` ($1\times$) | `100.00%` ($2\times$) | `99.91%` ($4\times$) | **`96.51%` ($8\times$ OOD)** | **`75.76%` ($16\times$ OOD)** | **`Val PPL: 203.64`**
 - **$-$ Multi-Slot `vMF` Routing ($M=1$ Single Slot):** `90.74%` at $8\times$ (**`-5.77 pp`**) | `68.84%` at $16\times$ (**`-6.92 pp`**) | `Val PPL: 206.09` *(and **`-28.59 pp`** under the `10.2M` half-token budget)*
 - **$-$ Rank-1 Collinear Carrier ($X_0=0$, Theorem 1 vs. Jia'26 Saddle):** `55.44%` at $8\times$ (**`-41.07 pp`**) | `33.20%` at $16\times$ (**`-42.56 pp`**) | `Val PPL: 209.11`
 - **$+$ Additive Edge Injection ($b_t \neq 0$, Howe'26 Parasitic Pathway Test):** Fits `98.13%` in-distribution at $1\times$, then implodes to **`37.58%`** at $8\times$ (**`-58.93 pp`**) and **`23.35%`** at $16\times$ (**`-52.41 pp`**) with **`317.58` Val PPL (`+113.9` worse)**!
 - **$-$ Commutator Gate (`Sung/Jia'26` 1st-Order `Lie-SO(8)`):** **`19.08%`** ($1\times$) | **`19.06%`** ($8\times$, **`-77.45 pp`**) | **`20.91%`** ($16\times$, **`-54.85 pp`**)
 
-### C. Table 3 — Pure-SRAM `@triton.jit` Throughput & Flat Checkpointed HBM (`d=768, M=8`, `results/table3_triton_speed.json`)
+### D. Table 3 — Pure-SRAM `@triton.jit` Throughput & Flat Checkpointed HBM (`d=768, M=8`, `results/table3_triton_speed.json`)
 - At `L = 8,192`: **`Commutator-Edge-SSM` runs `16.3%` faster than `DeltaProduct` (`51,426` vs. `44,211 tok/s`)** while holding peak activation HBM completely flat at **`1,035.3 -> 1,030.6 MB`** across `L = 1,024 -> 8,192`!
 
 ---
