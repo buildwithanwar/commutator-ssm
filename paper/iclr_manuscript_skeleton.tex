@@ -48,6 +48,13 @@ Modern sub-quadratic sequence models face a sharp structural catch-22 when discr
 
 \section{Live Multi-Seed \& $125\text{M}$-Scale Empirical Results (\texttt{BF16} + Triton 3.6)}
 
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_ood_and_125m_scale.pdf}
+\caption{\textbf{Hero Empirical Result (Synced Directly from Verified JSONs).} \textbf{(a)} Three-seed ($\text{mean}\pm\text{std}$) zero-shot OOD $S_5$ accuracy from $L=512$ ($1\times$) to $L=8192$ ($16\times$) under $90\%$ unseen \texttt{WikiText-2} validation distractors: \texttt{Commutator-Edge-SSM} retains $91.3\%$ at $8\times$ and $72.4\%$ at $16\times$, whereas \texttt{Direct Lie-$SO(8)$} with \emph{identical} deadzone gates stays at chance ($20.1\%$). \textbf{(b)} At $125\text{M}$ scale on streamed \texttt{FineWeb-Edu} ($L=2048$, $196.6\text{M}$ tokens), \texttt{Ours} ($128.1\text{M}$) beats \texttt{Mamba-2} ($123.7\text{M}$) by $-1.80$ held-out validation PPL ($80.53$ vs.\ $82.33$).}
+\label{fig:hero}
+\end{figure}
+
 \begin{table}[h!]
 \centering
 \caption{Three-seed (\texttt{seeds 42, 43, 44}, $\text{mean} \pm \text{std}$) zero-shot OOD $S_5$ accuracy (\%) on $[L/2, L]$ and held-out \texttt{WikiText-2} validation perplexity ($242{,}643$ unseen tokens) after $2{,}500$ steps ($20.5\text{M}$ tokens, $L_{\text{train}}=512$, \texttt{batch=16}, native \texttt{BF16}, \texttt{results/table1\_multiseed\_batch16\_20m.json}). $^\dagger$On an escaping sequential-RNG initialization (\texttt{kill\_test\_2500steps\_rtx5070.json}), DeltaProduct reached $99.7\% \to 61.1\%$ ($8\times$) $\to 24.7\%$ ($16\times$).}
@@ -121,6 +128,7 @@ DeltaProduct ($n_h=4$, $C=16$ SRAM Triton) & $160.1\text{k} \mid 893\text{ MB}$ 
 \end{tabular}}
 \end{table}
 
+\clearpage
 \section*{Key References}
 \footnotesize
 \begin{itemize}\setlength{\itemsep}{1pt}

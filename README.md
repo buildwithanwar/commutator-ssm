@@ -33,7 +33,9 @@ p1_commutator_edge_ssm/
 
 ---
 
-## 2. Live Verified RTX 5070 Multi-Seed Results (`BF16` + `Triton 3.6.0`, `$0` Cloud Spend!)
+## 2. Live Verified Results (`BF16` + `Triton 3.6.0`)
+
+![Figure 1: Zero-Shot OOD S5 Tracking & 125M FineWeb-Edu Scale](paper/figures/fig1_ood_and_125m_scale.png)
 
 Your persistent WSL2 Ubuntu environment is installed and ready at `/root/.venvs/p1_rtx5070`:
 ```bash
